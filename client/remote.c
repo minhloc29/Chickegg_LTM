@@ -5,6 +5,9 @@
 #include "common/proto.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +15,33 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+
+/** Thời gian tối đa chờ kết nối TCP tới thiết bị (ms). */
+#define CONNECT_TIMEOUT_MS 2000
+
+/**
+ * connect() có giới hạn thời gian: chuyển socket sang non-blocking, chờ tối đa
+ * `ms` mili-giây cho kết nối hoàn tất rồi trả socket về chế độ blocking.
+ * Nhờ đó địa chỉ cũ/không tới được báo lỗi sau ~2 giây thay vì treo cả phút.
+ * @return 0 nếu kết nối được, -1 nếu lỗi hoặc quá hạn
+ */
+static int connect_timeout(int fd, const struct sockaddr *a, socklen_t len, int ms)
+{
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0)
+        return connect(fd, a, len);          /* không đổi được: connect thường */
+    int rc = connect(fd, a, len);
+    if (rc < 0 && errno == EINPROGRESS) {
+        struct pollfd p = { .fd = fd, .events = POLLOUT, .revents = 0 };
+        int err = 0;
+        socklen_t el = sizeof err;
+        if (poll(&p, 1, ms) == 1 &&
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) == 0 && err == 0)
+            rc = 0;
+    }
+    fcntl(fd, F_SETFL, fl);
+    return rc;
+}
 
 int scan_devices(const char *broadcast_ip, const char *appid,
                  struct found_dev *out, int max)
@@ -89,7 +119,7 @@ int tcp_request(const char *ip, int port, const char *req,
         close(fd);
         return -1;
     }
-    if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) {
+    if (connect_timeout(fd, (struct sockaddr *)&a, sizeof a, CONNECT_TIMEOUT_MS) < 0) {
         close(fd);
         return -1;
     }

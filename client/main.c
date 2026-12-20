@@ -192,6 +192,7 @@ static void menu_coops(struct store *s)
 /**
  * Menu "Quét thiết bị": broadcast SCAN, liệt kê kết quả, rồi cho chọn một
  * thiết bị để THÊM vào chuồng (hoặc XÓA nếu đã thêm trước đó).
+ * Thiết bị đã lưu mà quét thấy ở địa chỉ khác thì ip:port được tự làm mới.
  */
 static void menu_scan(struct store *s)
 {
@@ -205,8 +206,29 @@ static void menu_scan(struct store *s)
         printf("Không tìm thấy thiết bị nào trên mạng.\n");
         return;
     }
+    /* thiết bị đã lưu mà địa chỉ đã đổi (đổi Wi-Fi, đổi cổng...): tự làm mới ip:port */
+    int i, refreshed = 0;
+    for (i = 0; i < n; i++) {
+        int j, changed = 0;
+        for (j = 0; j < s->ndevs; j++) {
+            struct cdev *sd = &s->devs[j];
+            if (strcmp(sd->dev_id, found[i].id) != 0)
+                continue;
+            if (strcmp(sd->ip, found[i].ip) != 0 || sd->port != found[i].port) {
+                strncpy(sd->ip, found[i].ip, IP_MAX);
+                sd->ip[IP_MAX] = '\0';
+                sd->port = found[i].port;
+                changed = 1;
+            }
+        }
+        refreshed += changed;
+    }
+    if (refreshed > 0) {
+        store_save(g_dir, s);
+        printf("Đã cập nhật địa chỉ mới của %d thiết bị đã lưu.\n", refreshed);
+    }
+
     printf("\n-- Kết quả quét --\n");
-    int i;
     for (i = 0; i < n; i++) {
         struct cdev *in = store_find_dev(s, found[i].id);
         printf("  %d. %s [%s] %s:%d %s\n", i + 1, found[i].id, found[i].type,
@@ -497,19 +519,27 @@ struct ov_row {
 static int overview_connect_all(struct store *s, const int *idx, int n,
                                 const char *pass)
 {
-    int i, ok = 0;
+    int i, ok = 0, tried = 0;
     for (i = 0; i < n; i++) {
         struct cdev *d = &s->devs[idx[i]];
         char req[512], resp[480], tok[TOKEN_HEX + 1];
         if (tkn_for(d->dev_id))
             continue;
+        tried++;
+        printf("  Đang kết nối %s [%s] %s:%d ... ", d->dev_id, d->type, d->ip,
+               d->port);
+        fflush(stdout);
         snprintf(req, sizeof req, "CONNECT %s %s %s", d->dev_id, s->appid, pass);
-        if (tcp_request(d->ip, d->port, req, resp, sizeof resp) == 100 &&
-            sscanf(resp, "%32s", tok) == 1) {
+        int code = tcp_request(d->ip, d->port, req, resp, sizeof resp);
+        if (code == 100 && sscanf(resp, "%32s", tok) == 1) {
             tkn_set(d->dev_id, d->ip, d->port, tok);
+            printf("OK\n");
             ok++;
+        } else {
+            printf("thất bại: %s\n", err_vi(code));
         }
     }
+    printf("Đã kết nối thêm %d/%d thiết bị.\n", ok, tried);
     return ok;
 }
 

@@ -35,7 +35,7 @@ int scan_devices(const char *broadcast_ip, const char *appid,
  *        (Giao thức dùng "một kết nối cho mỗi lệnh".)
  * @param req  dòng lệnh, không kèm "\r\n"
  * @param resp nhận phần nội dung phản hồi (đã bỏ mã số đầu dòng)
- * @return mã phản hồi (100, 401, 402...) hoặc -1 nếu lỗi kết nối / gửi / quá 3 giây không có trả lời
+ * @return mã phản hồi (100, 401, 402...) hoặc -1 nếu lỗi kết nối / gửi / kết nối không được sau 2 giây, hoặc quá 3 giây không có trả lời
  */
 int tcp_request(const char *ip, int port, const char *req,
                 char *resp, size_t rsz);
