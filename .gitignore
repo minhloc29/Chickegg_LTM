@@ -1,0 +1,28 @@
+# --- build artifacts ---
+*.o
+*.dSYM/
+*.gcda
+*.gcno
+farm_sim
+controller
+build/
+# --- runtime data (sinh ra khi chạy) ---
+logs/
+data/
+config.tmp
+demo_data/
+demo.txt
+coop1.conf
+# --- local / editor ---
+.DS_Store
+~$*
+# --- file không dùng nữa, đã gom vào một chỗ ---
+_archive/
+# --- tài liệu / test cục bộ ---
+tests/
+docs/
+exercises/
+report/
+slides/
+qa_ly_thuyet/
+*.pdf
